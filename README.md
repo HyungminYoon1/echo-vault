@@ -1,14 +1,12 @@
 # ECHO VAULT — 시간의 금고
 
-2026-10-13 로컬 개선: 기록된 잔상의 누름·해제 시간표와 13–15번 설계 과제를 추가했습니다. 종료 뒤 힌트는 잠기며 결과를 닫아 기록을 살펴볼 수 있습니다. [검증과 한계](docs/verification.md) · [과제 근거](docs/provenance.md).
-
 이동을 기록하고 되감아, 잔상과 함께 문을 여는 시간 퍼즐입니다.
 
 [게임](https://hyungminyoon1.github.io/echo-vault/) · [WEB LAB](https://hyungminyoon1.github.io/web-lab/) · [소스](https://github.com/HyungminYoon1/echo-vault)
 
 ## 게임과 조작
 
-첫 방문은 짧은 입문 금고입니다. 기존 V1 금고 1–12를 보존하고 V2 시간 회로 13–15를 추가했습니다. 모든 금고를 바로 선택할 수 있습니다.
+첫 방문은 짧은 입문 금고에서 시작합니다. 1~12번 금고에서는 이동을 기록해 잔상을 만들고, 13~15번에서는 잔상이 압력판을 누르거나 떠나는 시점까지 맞춥니다. 모든 금고를 바로 선택할 수 있습니다.
 
 - 방향키/WASD: 이동. Space: 대기. 정지 중에는 한 박자씩 진행합니다.
 - R: 기록·되감기. 잔상은 경로를 재생한 뒤 마지막 칸을 유지합니다. 최대 3개입니다.
@@ -43,4 +41,4 @@ npm run check
 
 개발 서버는 `127.0.0.1`에서 `dist`만 제공합니다. 모델 해답은 `tools/witnesses.mjs`에 있으며 공개 앱은 가져오지 않습니다. 기존 12개와 새 3개 금고·입문 해답, 시간 제약 실패, 저장 재실행·손상·경계, 공용 요약 보존을 테스트합니다. 공개 파일 검사는 네트워크 금지, 저장 경계, CSP, 문법·참조·DOM 연결, UTF-8 without BOM / CRLF를 확인합니다.
 
-이번 변경의 실제 브라우저 조작·스크린샷·배포는 통합 담당자가 확인합니다. 로컬 모델 결과와 과거 V1 브라우저 결과는 구분합니다. [검증 기록 및 실제 조작 순서](docs/verification.md) · [구조](architecture.md) · [요구사항](requirements.md) · [결정](docs/decisions.md)
+[검증 기록과 조작 순서](docs/verification.md) · [퍼즐 설계 근거](docs/provenance.md) · [구조](architecture.md) · [요구사항](requirements.md) · [결정](docs/decisions.md)
