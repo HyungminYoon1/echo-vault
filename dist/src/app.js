@@ -2,23 +2,48 @@ import {levels,allLevels,getLevel} from "./levels.js";
 import {createRun,advance,sealEcho,removeEcho,restartRun,evaluate,describe,doorStates,plateStates,hazardActive,echoSchedule,UNDO_LIMIT,TICK_SECONDS} from "./model.js";
 import {paint} from "./render.js";
 import {recordWin,completedCount} from "./save.js";
-import {browserStorage,loadSave,writeSave,clearSave} from "./storage.js";
+import {browserStorage,openVault,clearSave,SAVE_KEY} from "./storage.js";
 import {reportProgress,clearProgress} from "./progress.js";
 const $=id=>document.getElementById(id),board=$("board"),ctx=board.getContext("2d");
-const storage=browserStorage();
-let saved=loadSave(storage),records=saved.records??new Map();
+const storage=browserStorage(), vault=openVault(storage);
+let records=new Map(),awaitingResume=false,untouched=true;
 let state=createRun("intro"),running=false,frame=0,last=0,held=null,history=[],hintUsed=false,loop=1,focusReturn=null;
 let resultDismissed=false;
 const commandMap={ArrowUp:"up",KeyW:"up",ArrowRight:"right",KeyD:"right",ArrowDown:"down",KeyS:"down",ArrowLeft:"left",KeyA:"left",Space:"wait"};
 const text=(id,value)=>{$(id).textContent=value;};
 const node=(tag,content,cls)=>{const e=document.createElement(tag);if(content!==undefined)e.textContent=content;if(cls)e.className=cls;return e;};
 const setStatus=message=>text("status",message);
-function autosave({publish=false}={}){
- const ok=writeSave(storage,state,records);
- text("save-status",ok?"기기에 자동 저장됨":"저장 불가 · 현재 탭에서만 유지");
- if(ok){saved={status:"saved",state:structuredClone(state),records:new Map(records)};$("resume").hidden=true;
-  if(publish&&completedCount(records)>0&&!reportProgress(storage,completedCount(records),levels.length))text("save-status","게임 저장됨 · 갤러리 요약 갱신 실패");}
+function withSaveLock(action){
+ const locks=globalThis.navigator?.locks;
+ if(!locks)return action();
+ return locks.request(SAVE_KEY,action).catch(()=>text("save-status","저장 불가 · 현재 탭에서만 유지"));
 }
+function autosave({publish=false}={}){
+ if(awaitingResume)return;
+ untouched=false;
+ const turn=structuredClone(state);
+ withSaveLock(()=>{
+  const result=vault.save(turn);
+  text("save-status",result.ok?"기기에 자동 저장됨":"자동 저장 중단 · 저장 상태를 확인하세요.");
+  if(!result.ok)return;
+  const recordsChanged=records!==result.records;
+  records=result.records;
+  if(publish&&completedCount(records)>0&&!reportProgress(storage,completedCount(records),levels.length))text("save-status","게임 저장됨 · 갤러리 요약 갱신 실패");
+  if(recordsChanged && state.levelId===turn.levelId && state.tick===turn.tick)update();
+ });
+}
+function resumePrompt(){
+ const saved=vault.read();
+ records=saved.records??new Map();
+ awaitingResume=saved.status==="saved";
+ $("resume").hidden=!awaitingResume;
+ text("save-status",awaitingResume?"저장된 금고: "+getLevel(saved.state.levelId).name+" · 이어하기 또는 새 금고를 선택하세요.":saved.status==="invalid"?"저장 기록을 읽지 못했습니다. 원본을 보존합니다.":saved.status==="unavailable"?"저장 불가 · 현재 탭에서만 유지":"진행은 이 기기에 자동 저장됩니다.");
+ if(awaitingResume)setStatus("이어하기로 복원하거나 입문 또는 금고 선택으로 새로 시작하세요.");
+ update();
+}
+globalThis.addEventListener("storage",event=>{
+ if((event.key===SAVE_KEY||event.key===null)&&untouched)resumePrompt();
+});
 const draw=()=>{
  paint(ctx,state,0,0);const wrap=board.parentElement;
  if(wrap.scrollWidth>wrap.clientWidth){const x=(20+(state.player.x+.5)*46)*board.clientWidth/board.width;
@@ -30,7 +55,7 @@ function pause(reason){
  running=false;held=null;cancelAnimationFrame(frame);frame=0;text("play","▶ 실시간 시작");if(reason)setStatus(reason);update();draw();
 }
 function tick(command="wait"){
- if(state.status!=="playing")return;
+ if(awaitingResume||state.status!=="playing")return;
  history.push(structuredClone(state));if(history.length>UNDO_LIMIT)history.shift();
  const result=advance(state,command);state=result.state;
  resultDismissed=false;
@@ -50,7 +75,7 @@ function animate(time){
  draw();if(running)frame=requestAnimationFrame(animate);
 }
 function play(){
- if(state.status!=="playing")return;
+ if(awaitingResume||state.status!=="playing")return;
  if(running){pause("일시정지");return;}
  running=true;held=null;last=0;setStatus("실시간 기록 중. 이동하지 않으면 대기 박자가 기록됩니다.");update();frame=requestAnimationFrame(animate);board.focus({preventScroll:true});
 }
@@ -65,7 +90,7 @@ function rewind(){
 }
 function retry(){replace(restartRun(state),"같은 잔상과 같은 박자로 다시 시작합니다.");}
 function undo(){if(!history.length)return;pause();const hints=state.hints;state=history.pop();state.hints=Math.max(hints,state.hints);autosave();update();draw();setStatus("한 박자 취소 · 일시정지");}
-function choose(id){loop=1;replace(createRun(id),"방향키로 한 박자씩 이동하세요.",{newLevel:true});}
+function choose(id){awaitingResume=false;$("resume").hidden=true;loop=1;replace(createRun(id),"방향키로 한 박자씩 이동하세요.",{newLevel:true});}
 function renderDialog(){
  const list=$("level-list");list.replaceChildren();
  for(const level of allLevels){
@@ -96,7 +121,12 @@ function update(){
  $("laser-section").hidden=!level.hazards.length;const lasers=$("laser-list");lasers.replaceChildren();level.hazards.forEach((h,i)=>{const row=node("div",undefined,"laser-row");row.append(node("span","0"+(i+1)));for(let k=0;k<h.period;k++)row.append(node("span",undefined,"laser-pip"+(hazardActive(h,k)?" on":"")+(k===(state.tick+1)%h.period?" next":"")));lasers.append(row);});
  const timeline=$("timeline");timeline.replaceChildren();for(let i=0;i<60;i++){const command=state.actions[i],cell=node("span",command?{up:"↑",down:"↓",left:"←",right:"→",wait:"·"}[command]:"","timeline-cell"+(command?" used":"")+(command==="wait"?" wait":"")+(i===state.tick?" current":""));cell.setAttribute("title",(i+1)+"박자"+(command?" · "+command:""));timeline.append(cell);}
  $("record").disabled=state.echoes.length>=3||state.path.length<2||state.status==="won"||(state.status==="failed"&&state.failure!=="timeout");$("play").disabled=state.status!=="playing";$("undo").disabled=!history.length;$("remove-echo").disabled=!state.echoes.length;document.querySelectorAll("[data-move]").forEach(button=>{button.disabled=state.status!=="playing";});
- $("hint").disabled=hintUsed||state.status!=="playing";$("result-overlay").hidden=state.status==="playing"||resultDismissed;
+ $("retry").disabled=awaitingResume;
+ if(awaitingResume){
+  for(const id of ["play","record","undo","remove-echo"])$(id).disabled=true;
+  document.querySelectorAll("[data-move]").forEach(button=>{button.disabled=true;});
+ }
+ $("hint").disabled=awaitingResume||hintUsed||state.status!=="playing";$("result-overlay").hidden=state.status==="playing"||resultDismissed;
  if(state.status!=="playing"){
   text("result-kicker",state.status==="won"?(state.hints?"힌트 사용":"완주"):"재시도");text("result-title",state.status==="won"?"탈출 성공":state.failure==="timeout"?"시간 종료":state.failure==="timing"?"동기화 실패":"기록 실패");text("result-copy",state.status==="won"?`3000 − ${state.tick}박자×20 − 잔상 ${state.echoes.length}×150 − 힌트 ${state.hints}×300`:state.reason);const numbers=$("result-numbers");numbers.replaceChildren();
   for(const[v,label]of [[summary.score,"POINTS"],[summary.seconds.toFixed(2),"SECONDS"],[summary.echoes,"ECHOES"]]){const div=node("div",v);div.append(node("small",label));numbers.append(div);}
@@ -118,7 +148,7 @@ document.addEventListener("keydown",event=>{
  if(event.isComposing||event.keyCode===229)return;
  if(document.querySelector("dialog[open]")||["INPUT","SELECT","TEXTAREA"].includes(event.target.tagName))return;
  const boardActive=event.target===board||event.target===document.body;
- if(!boardActive)return;
+ if(!boardActive||awaitingResume)return;
  const command=commandMap[event.code];
  if(command){event.preventDefault();if(running)held=command;else if(!event.repeat)tick(command);return;}
  if(event.repeat)return;
@@ -136,15 +166,21 @@ globalThis.addEventListener("blur",()=>pause("입력 초점이 바뀌어 시간�
 globalThis.addEventListener("pagehide",()=>{running=false;held=null;cancelAnimationFrame(frame);frame=0;});
 $("advanced").addEventListener("click",()=>choose(13));
 $("intro").addEventListener("click",()=>choose("intro"));
-$("resume").addEventListener("click",()=>{if(saved.status!=="saved")return;records=saved.records;replace(structuredClone(saved.state),"저장한 기록 · 일시정지",{newLevel:true});});
+$("resume").addEventListener("click",()=>{
+ const latest=vault.read();
+ if(latest.status!=="saved"){resumePrompt();return;}
+ records=latest.records;
+ awaitingResume=false;untouched=false;$("resume").hidden=true;
+ text("save-status","저장한 금고를 불러왔습니다.");
+ replace(structuredClone(latest.state),"저장한 기록 · 일시정지",{newLevel:true,persist:false});
+ board.focus({preventScroll:true});
+});
 $("zoom").addEventListener("click",()=>{const zoomed=board.parentElement.classList.toggle("zoomed");$("zoom").setAttribute("aria-pressed",String(zoomed));text("zoom",zoomed?"전체 보기":"확대");draw();});
 $("clear").addEventListener("click",()=>showDialog("clear-dialog"));
-$("clear-confirm").addEventListener("click",()=>{
+$("clear-confirm").addEventListener("click",()=>withSaveLock(()=>{
  if(!clearSave(storage)){text("clear-error","삭제하지 못했습니다. 브라우저 저장 권한을 확인하세요.");return;}
- const summaryCleared=clearProgress(storage);records=new Map();saved={status:"empty"};$("resume").hidden=true;
+ const summaryCleared=clearProgress(storage);records=new Map();awaitingResume=false;untouched=true;$("resume").hidden=true;
  replace(createRun("intro"),summaryCleared?"이 게임의 기록을 삭제했습니다.":"게임 기록 삭제됨 · 갤러리 요약 삭제 실패",{newLevel:true,persist:false});
  text("save-status",summaryCleared?"저장 기록 없음":"갤러리 요약 삭제 실패 · 다시 삭제할 수 있습니다.");$("clear-dialog").close();
-});
-$("resume").hidden=saved.status!=="saved";
- text("save-status",saved.status==="saved"?"저장된 금고: "+getLevel(saved.state.levelId).name:saved.status==="invalid"?"저장 기록을 읽지 못했습니다. 새로 시작하거나 삭제하세요.":saved.status==="unavailable"?"저장 불가 · 현재 탭에서만 유지":"진행은 이 기기에 자동 저장됩니다.");
-update();draw();
+}));
+resumePrompt();draw();

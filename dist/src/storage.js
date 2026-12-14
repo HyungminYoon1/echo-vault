@@ -1,13 +1,42 @@
-import {decodeSave,encodeSave} from "./save.js";
+import {decodeSave,encodeSave,recordWin} from "./save.js";
 export const SAVE_KEY="echo-vault-save-v1";
 // Only this adapter obtains browser storage. Other modules accept this boundary.
 export function browserStorage(){try{return globalThis.localStorage;}catch{return null;}}
-export function loadSave(storage){
- if(!storage)return {status:"unavailable"};
- try{const raw=storage.getItem(SAVE_KEY);return raw===null?{status:"empty"}:{status:"saved",...decodeSave(raw)};}
- catch{return {status:"invalid"};}
+export function loadSave(storage){return openVault(storage).read();}
+function writeEncoded(storage,raw){
+ storage.setItem(SAVE_KEY,raw);
+ return storage.getItem(SAVE_KEY)===raw;
 }
 export function writeSave(storage,state,records){
- try{if(!storage)return false;const raw=encodeSave(state,records);storage.setItem(SAVE_KEY,raw);return storage.getItem(SAVE_KEY)===raw;}catch{return false;}
+ try{return writeEncoded(storage,encodeSave(state,records));}catch{return false;}
 }
-export function clearSave(storage){try{if(!storage)return false;storage.removeItem(SAVE_KEY);return true;}catch{return false;}}
+export function clearSave(storage){try{if(!storage)return false;storage.removeItem(SAVE_KEY);return storage.getItem(SAVE_KEY)===null;}catch{return false;}}
+
+// Keep replay validation off the per-beat path unless another tab wrote the save.
+export function openVault(storage) {
+ let raw, cached;
+ function read() {
+  if(!storage)return {status:"unavailable"};
+  try {
+   const current=storage.getItem(SAVE_KEY);
+   if(cached && current===raw)return cached;
+   const next=current===null?{status:"empty"}:{status:"saved",...decodeSave(current)};
+   raw=current;
+   cached=next;
+   return next;
+  } catch {return {status:"invalid"};}
+ }
+ function save(state) {
+  const latest=read();
+  if(latest.status==="invalid"||latest.status==="unavailable")return {ok:false};
+  const records=recordWin(latest.records??new Map(),state);
+  try {
+   const encoded=encodeSave(state,records);
+   if(!writeEncoded(storage,encoded))return {ok:false};
+   raw=encoded;
+   cached={status:"saved",state:structuredClone(state),records};
+   return {ok:true,records};
+  } catch {return {ok:false};}
+ }
+ return {read,save};
+}
