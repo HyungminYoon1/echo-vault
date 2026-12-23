@@ -16,6 +16,11 @@
 <a class="skip" href="#board">게임 조작으로 이동</a>
 <header class="topbar"><a class="brand" href="./"><span class="brand-icon" aria-hidden="true">◈</span><span>ECHO <b>VAULT</b><small>시간의 금고</small></span></a><nav><a href="https://hyungminyoon1.github.io/web-lab/" target="_blank" rel="noopener noreferrer" aria-label="WEB LAB으로 (새 탭)">WEB LAB ↗</a><button id="help" type="button">조작 안내</button><button id="campaign" type="button">금고 선택 <span id="campaign-count">0 / 15</span></button></nav></header>
 <main class="game-shell">
+<div class="save-bar" id="save-conflict" hidden>
+  <p role="alert">다른 탭에서 진행을 바꾸거나 삭제해 자동 저장을 멈췄습니다. 이 판으로 이어하기를 교체할 수 있습니다.</p>
+  <button type="button" id="load-latest">최신 기록 다시 열기</button>
+  <button type="button" id="save-current">현재 판으로 교체</button>
+</div>
 <section class="save-bar" aria-label="저장과 시작"><span id="save-status" role="status"></span><button id="resume" type="button" hidden>이어하기</button><button id="intro" type="button">입문</button><button id="advanced" type="button">시간 회로 13 →</button><button id="clear" type="button">기록 삭제</button></section>
 <section class="mission-bar" aria-labelledby="level-title"><div><p class="eyebrow" id="chapter-label">입문</p><h1 id="level-title">첫 잔상</h1><p id="objective"></p></div><div class="mission-stats"><div><span>난도</span><strong id="difficulty">입문</strong></div><div><span>개인 최고</span><strong id="best-score">—</strong></div><div><span>반복</span><strong id="loop-count">01</strong></div></div></section>
 <p id="onboarding" class="onboarding"><span id="onboarding-step"></span></p>

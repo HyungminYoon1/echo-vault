@@ -18,14 +18,27 @@ function withSaveLock(action){
  if(!locks)return action();
  return locks.request(SAVE_KEY,action).catch(()=>text("save-status","저장 불가 · 현재 탭에서만 유지"));
 }
-function autosave({publish=false}={}){
+let expected=null, conflict=null;
+$("load-latest").onclick=()=>location.reload();
+$("save-current").onclick=()=>autosave({replaceCurrent:true,publish:state.status==="won"});
+function autosave({publish=false,replaceCurrent=false}={}){
  if(awaitingResume)return;
  untouched=false;
  const turn=structuredClone(state);
  withSaveLock(()=>{
-  const result=vault.save(turn);
+  if(conflict&&!replaceCurrent)return;
+  const result=vault.save(turn,conflict?conflict.current:expected);
+  if(result.conflict){
+   conflict=result;
+   pause();
+   $("save-conflict").hidden=false;
+   text("save-status","다른 탭의 기록과 달라 자동 저장 중지");
+   return;
+  }
   text("save-status",result.ok?"기기에 자동 저장됨":"자동 저장 중단 · 저장 상태를 확인하세요.");
   if(!result.ok)return;
+  expected=result.current;
+  conflict=null;$("save-conflict").hidden=true;
   const recordsChanged=records!==result.records;
   records=result.records;
   if(publish&&completedCount(records)>0&&!reportProgress(storage,completedCount(records),levels.length))text("save-status","게임 저장됨 · 갤러리 요약 갱신 실패");
@@ -34,6 +47,7 @@ function autosave({publish=false}={}){
 }
 function resumePrompt(){
  const saved=vault.read();
+ expected=saved.state??null;
  records=saved.records??new Map();
  awaitingResume=saved.status==="saved";
  $("resume").hidden=!awaitingResume;
@@ -170,6 +184,7 @@ $("intro").addEventListener("click",()=>choose("intro"));
 $("resume").addEventListener("click",()=>{
  const latest=vault.read();
  if(latest.status!=="saved"){resumePrompt();return;}
+ expected=latest.state;
  records=latest.records;
  awaitingResume=false;untouched=false;$("resume").hidden=true;
  text("save-status","저장한 금고를 불러왔습니다.");
@@ -180,6 +195,7 @@ $("zoom").addEventListener("click",()=>{const zoomed=board.parentElement.classLi
 $("clear").addEventListener("click",()=>showDialog("clear-dialog"));
 $("clear-confirm").addEventListener("click",()=>withSaveLock(()=>{
  if(!clearSave(storage)){text("clear-error","삭제하지 못했습니다. 브라우저 저장 권한을 확인하세요.");return;}
+ expected=null;conflict=null;$("save-conflict").hidden=true;
  const summaryCleared=clearProgress(storage);records=new Map();awaitingResume=false;untouched=true;$("resume").hidden=true;
  replace(createRun("intro"),summaryCleared?"이 게임의 기록을 삭제했습니다.":"게임 기록 삭제됨 · 갤러리 요약 삭제 실패",{newLevel:true,persist:false});
  text("save-status",summaryCleared?"저장 기록 없음":"갤러리 요약 삭제 실패 · 다시 삭제할 수 있습니다.");$("clear-dialog").close();
