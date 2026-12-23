@@ -2,7 +2,7 @@ import {levels,allLevels,getLevel} from "./levels.js";
 import {createRun,advance,sealEcho,removeEcho,restartRun,evaluate,describe,doorStates,plateStates,hazardActive,echoSchedule,UNDO_LIMIT,TICK_SECONDS} from "./model.js";
 import {paint} from "./render.js";
 import {recordWin,completedCount} from "./save.js";
-import {browserStorage,openVault,clearSave,SAVE_KEY} from "./storage.js";
+import {browserStorage,openVault,SAVE_KEY} from "./storage.js";
 import {reportProgress,clearProgress} from "./progress.js";
 const $=id=>document.getElementById(id),board=$("board"),ctx=board.getContext("2d");
 const storage=browserStorage(), vault=openVault(storage);
@@ -192,12 +192,32 @@ $("resume").addEventListener("click",()=>{
  board.focus({preventScroll:true});
 });
 $("zoom").addEventListener("click",()=>{const zoomed=board.parentElement.classList.toggle("zoomed");$("zoom").setAttribute("aria-pressed",String(zoomed));text("zoom",zoomed?"전체 보기":"확대");draw();});
-$("clear").addEventListener("click",()=>showDialog("clear-dialog"));
-$("clear-confirm").addEventListener("click",()=>withSaveLock(()=>{
- if(!clearSave(storage)){text("clear-error","삭제하지 못했습니다. 브라우저 저장 권한을 확인하세요.");return;}
- expected=null;conflict=null;$("save-conflict").hidden=true;
- const summaryCleared=clearProgress(storage);records=new Map();awaitingResume=false;untouched=true;$("resume").hidden=true;
- replace(createRun("intro"),summaryCleared?"이 게임의 기록을 삭제했습니다.":"게임 기록 삭제됨 · 갤러리 요약 삭제 실패",{newLevel:true,persist:false});
- text("save-status",summaryCleared?"저장 기록 없음":"갤러리 요약 삭제 실패 · 다시 삭제할 수 있습니다.");$("clear-dialog").close();
-}));
+let pendingClear;
+$("clear-dialog").addEventListener("close",()=>{
+ if(!$("clear-dialog").open)pendingClear=null;
+});
+$("clear").addEventListener("click",()=>{
+ pendingClear=vault.prepareClear();
+ text("clear-error","");
+ $("clear-confirm").disabled=false;
+ showDialog("clear-dialog");
+});
+$("clear-confirm").addEventListener("click",()=>{
+ const remove=pendingClear;
+ withSaveLock(()=>{
+  if(!$("clear-dialog").open||remove!==pendingClear)return;
+  const result=remove();
+  if(result==="changed"){
+   text("clear-error","저장 기록이 바뀌어 삭제를 취소했습니다. 최신 기록을 확인한 후 다시 시도하세요.");
+   $("clear-confirm").disabled=true;
+   $("clear-dialog").querySelector("[data-close]").focus();
+   return;
+  }
+  if(result!=="cleared"){text("clear-error","삭제하지 못했습니다. 브라우저 저장 권한을 확인하세요.");return;}
+  expected=null;conflict=null;$("save-conflict").hidden=true;
+  const summaryCleared=clearProgress(storage);records=new Map();awaitingResume=false;untouched=true;$("resume").hidden=true;
+  replace(createRun("intro"),summaryCleared?"이 게임의 기록을 삭제했습니다.":"게임 기록 삭제됨 · 갤러리 요약 삭제 실패",{newLevel:true,persist:false});
+  text("save-status",summaryCleared?"저장 기록 없음":"갤러리 요약 삭제 실패 · 다시 삭제할 수 있습니다.");$("clear-dialog").close();
+ });
+});
 resumePrompt();draw();

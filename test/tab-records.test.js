@@ -19,3 +19,15 @@ test("durable wins survive independent tabs and clearing doesn't resurrect old r
   assert.equal(b.save(solve(2).state).ok,false);
   assert.equal(device.getItem(storage.SAVE_KEY),"unsupported");
 });
+
+test("clear confirmation includes unrecognized saves and cannot delete a replacement", () => {
+  const data=new Map([[storage.SAVE_KEY,"unknown-v1"]]);
+  const device={getItem:key=>data.get(key)??null,removeItem:key=>data.delete(key)};
+  const vault=storage.openVault(device);
+  const remove=vault.prepareClear();
+  data.set(storage.SAVE_KEY,"unknown-v2");
+  assert.equal(remove(),"changed");
+  assert.equal(data.get(storage.SAVE_KEY),"unknown-v2");
+  assert.equal(vault.prepareClear()(),"cleared");
+  assert.equal(storage.openVault(null).prepareClear()(),"unavailable");
+});

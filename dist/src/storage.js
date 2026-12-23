@@ -43,5 +43,16 @@ export function openVault(storage) {
    return {ok:true,records,current:cached.state};
   } catch {return {ok:false};}
  }
- return {read,save};
+ // Bind this one confirmation to the exact save, including any undecodable data.
+ function prepareClear(){
+  let snapshot;
+  try{snapshot=storage.getItem(SAVE_KEY);}catch{return ()=>"unavailable";}
+  return ()=>{
+   try{
+    if(storage.getItem(SAVE_KEY)!==snapshot)return "changed";
+    return clearSave(storage)?"cleared":"unavailable";
+   }catch{return "unavailable";}
+  };
+ }
+ return {read,save,prepareClear};
 }

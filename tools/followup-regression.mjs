@@ -31,4 +31,30 @@ export const checks = {
     await peer.reload();
     assert.ok(await peer.locator("#resume").isVisible());
   },
+  async F02(page) {
+    const sync = p => p.evaluate(() => navigator.locks?.request("echo-vault-save-v1", () => {}));
+    await page.locator("#intro").click();
+    await page.locator("#board").press("ArrowUp");
+    await sync(page);
+    const peer = await page.context().newPage();
+    await peer.goto(page.url());
+    await peer.locator("#resume").click();
+    await page.locator("#clear").click();
+    await peer.locator("#advanced").click();
+    for (let n = 0; n < 5; n++) await peer.locator("#board").press("Space");
+    await sync(peer);
+    await page.locator("#clear-confirm").click();
+    await sync(page);
+    await peer.reload();
+    assert.ok(await peer.locator("#resume").isVisible(), "preserve newer save after stale confirmation");
+    await peer.locator("#resume").click();
+    assert.match(await peer.locator("#beat-count").textContent(), /^5 /);
+    assert.match(await page.locator("#clear-error").textContent(), /변경|바뀌/);
+    await page.locator("#clear-dialog").press("Escape");
+    await page.locator("#clear").click();
+    await page.locator("#clear-confirm").click();
+    await page.locator("#clear-dialog").waitFor({state:"hidden"});
+    await peer.reload();
+    assert.ok(await peer.locator("#resume").isHidden());
+  },
 };
