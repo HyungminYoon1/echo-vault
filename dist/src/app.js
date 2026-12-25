@@ -104,7 +104,16 @@ function rewind(){
 }
 function retry(){replace(restartRun(state),"같은 잔상과 같은 박자로 다시 시작합니다.");}
 function undo(){if(!history.length)return;pause();const hints=state.hints;state=history.pop();state.hints=Math.max(hints,state.hints);autosave();update();draw();setStatus("한 박자 취소 · 일시정지");}
-function choose(id){awaitingResume=false;$("resume").hidden=true;loop=1;replace(createRun(id),"방향키로 한 박자씩 이동하세요.",{newLevel:true});}
+function choose(id){
+ if(awaitingResume&&expected?.levelId===id&&expected.status==="playing"){
+  $("resume").click();
+  return;
+ }
+ if(!awaitingResume&&!untouched&&state.status==="playing"&&state.levelId===id){
+  setStatus("진행 중인 금고를 이어갑니다.");
+  return;
+ }
+ awaitingResume=false;$("resume").hidden=true;loop=1;replace(createRun(id),"방향키로 한 박자씩 이동하세요.",{newLevel:true});}
 function renderDialog(){
  const list=$("level-list");list.replaceChildren();
  for(const level of allLevels){
