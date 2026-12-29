@@ -113,13 +113,17 @@ function choose(id){
   setStatus("진행 중인 금고를 이어갑니다.");
   return;
  }
+ const current=awaitingResume?expected:state;
+ if(current?.status==="playing" && current.levelId!==id &&
+    (current.tick || current.echoes.length || current.hints) &&
+    !confirm("다른 금고를 열면 지금까지의 이동과 잔상이 사라집니다. 이어하기 기록을 교체할까요?"))return false;
  awaitingResume=false;$("resume").hidden=true;loop=1;replace(createRun(id),"방향키로 한 박자씩 이동하세요.",{newLevel:true});}
 function renderDialog(){
  const list=$("level-list");list.replaceChildren();
  for(const level of allLevels){
   const button=node("button",undefined,"level-choice"+(state.levelId===level.id?" current":"")+(records.has(level.id)?" won":""));button.type="button";button.dataset.level=String(level.id);
   button.append(node("span",level.id==="intro"?"입문":(level.id>12?"V2 시간 회로 · ":"V1 · ")+level.id),node("b",level.name),node("small",level.grade+" · "+level.plates.length+" 잠금"+(records.has(level.id)?" · "+evaluate(records.get(level.id).best).score+"점"+(records.get(level.id).independent?" · 독립 완주":" · 힌트 사용"):"")));
-  button.addEventListener("click",()=>{choose(level.id);focusReturn=board;$("campaign-dialog").close();board.focus({preventScroll:true});});list.append(button);
+  button.addEventListener("click",()=>{if(choose(level.id)===false)return;focusReturn=board;$("campaign-dialog").close();board.focus({preventScroll:true});});list.append(button);
  }
 }
 function showDialog(id){pause();focusReturn=document.activeElement;if(id==="campaign-dialog")renderDialog();$(id).showModal();}

@@ -2,6 +2,28 @@
 import assert from "node:assert/strict";
 
 export const checks = {
+  async J04(page) {
+    const prompts = [];
+    page.removeAllListeners("dialog");
+    page.on("dialog", d => { prompts.push(d.message()); return d.dismiss(); });
+    await page.click("#intro");
+    for (const key of ["ArrowUp","ArrowUp","r","ArrowRight"]) await page.locator("#board").press(key);
+    assert.equal(await page.innerText("#echo-count"), "1/3");
+    await page.click("#advanced");
+    assert.equal(prompts.length, 1);
+    assert.equal(await page.innerText("#echo-count"), "1/3");
+    await page.reload();
+    await page.click("#resume");
+    assert.equal(await page.innerText("#echo-count"), "1/3");
+    await page.click("#intro");
+    assert.equal(prompts.length, 1);
+    page.removeAllListeners("dialog");
+    page.on("dialog", d => d.accept());
+    await page.click("#advanced");
+    await page.reload();
+    await page.click("#resume");
+    assert.equal(await page.innerText("#level-title"), "해제와 재방문");
+  },
   async H01(page) {
     const read = () => page.locator("#echo-count,#beat-count,#player-location").allTextContents();
     await page.click("#advanced");
@@ -19,6 +41,8 @@ export const checks = {
     await page.click("#resume");
     assert.deepEqual(await read(), expected);
     await page.click("#campaign");
+    page.removeAllListeners("dialog");
+    page.once("dialog", d => d.accept());
     await page.click('[data-level="14"]');
     assert.equal(await page.textContent("#sector"), "14");
   },
