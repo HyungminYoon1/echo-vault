@@ -2,6 +2,20 @@
 import assert from "node:assert/strict";
 
 export const checks = {
+  async M03(page) {
+    for (const id of ["help","campaign","clear"]) {
+      const trigger = page.locator("#" + id);
+      await trigger.waitFor({state:"visible"});
+      // WebKit touch activation does not necessarily focus the tapped button.
+      await trigger.evaluate(button => { document.activeElement.blur(); button.click(); });
+      await page.locator("dialog[open]").waitFor({state:"visible"});
+      await page.keyboard.press("Escape");
+      await page.locator("dialog[open]").waitFor({state:"detached"});
+      await page.evaluate(() => new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      assert.equal(await page.evaluate(() => document.activeElement.id), id);
+    }
+  },
   async J04(page) {
     const prompts = [];
     page.removeAllListeners("dialog");

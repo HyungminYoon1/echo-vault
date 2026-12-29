@@ -126,7 +126,7 @@ function renderDialog(){
   button.addEventListener("click",()=>{if(choose(level.id)===false)return;focusReturn=board;$("campaign-dialog").close();board.focus({preventScroll:true});});list.append(button);
  }
 }
-function showDialog(id){pause();focusReturn=document.activeElement;if(id==="campaign-dialog")renderDialog();$(id).showModal();}
+function showDialog(id,opener=document.activeElement){pause();focusReturn=opener;if(id==="campaign-dialog")renderDialog();$(id).showModal();}
 function update(){
  const level=getLevel(state.levelId),summary=evaluate(state),view=describe(state);
  text("level-title",level.name);text("chapter-label",level.id==="intro"?"입문":level.id>12?"V2 · 시간 회로":"V1 · "+level.chapter+"장");text("difficulty",level.grade);text("sector",level.id==="intro"?"입문":String(level.id).padStart(2,"0"));text("campaign-count",completedCount(records)+" / "+levels.length);text("best-score",records.has(level.id)?evaluate(records.get(level.id).best).score+"점":"—");text("loop-count",String(state.echoes.length+1).padStart(2,"0"));
@@ -164,7 +164,7 @@ function update(){
 $("play").addEventListener("click",play);$("record").addEventListener("click",rewind);$("retry").addEventListener("click",retry);$("undo").addEventListener("click",undo);
 $("remove-echo").addEventListener("click",()=>replace(removeEcho(state),"마지막 잔상을 제거하고 같은 금고를 다시 시작했습니다."));
 $("result-retry").addEventListener("click",()=>state.failure==="timeout"&&state.echoes.length<3?rewind():retry());$("result-next").addEventListener("click",()=>choose(state.levelId==="intro"?1:Math.min(levels.length,state.levelId+1)));
-$("campaign").addEventListener("click",()=>showDialog("campaign-dialog"));$("help").addEventListener("click",()=>showDialog("help-dialog"));
+$("campaign").addEventListener("click",event=>showDialog("campaign-dialog",event.currentTarget));$("help").addEventListener("click",event=>showDialog("help-dialog",event.currentTarget));
 for(const button of document.querySelectorAll("[data-close]"))button.addEventListener("click",()=>$(button.dataset.close).close());
 for(const dialog of document.querySelectorAll("dialog"))dialog.addEventListener("close",()=>{(focusReturn??board).focus({preventScroll:true});});
 $("hint").addEventListener("click",()=>{if(hintUsed||state.status!=="playing")return;hintUsed=true;state.hints++;text("hint-copy",getLevel(state.levelId).hint);$("hint-copy").hidden=false;autosave();update();setStatus("힌트 사용 · −300점");});
@@ -213,7 +213,7 @@ $("clear").addEventListener("click",()=>{
  pendingClear=vault.prepareClear();
  text("clear-error","");
  $("clear-confirm").disabled=false;
- showDialog("clear-dialog");
+ showDialog("clear-dialog",$("clear"));
 });
 $("clear-confirm").addEventListener("click",()=>{
  const remove=pendingClear;
