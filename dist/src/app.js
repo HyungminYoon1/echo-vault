@@ -3,7 +3,7 @@ import {createRun,advance,sealEcho,removeEcho,restartRun,evaluate,describe,doorS
 import {paint} from "./render.js";
 import {recordWin,completedCount} from "./save.js";
 import {browserStorage,openVault,SAVE_KEY} from "./storage.js";
-import {reportProgress,clearProgress} from "./progress.js";
+import {withProgressLock,reportProgress,clearProgress} from "./progress.js";
 const $=id=>document.getElementById(id),board=$("board"),ctx=board.getContext("2d");
 const storage=browserStorage(), vault=openVault(storage);
 let records=new Map(),awaitingResume=false,untouched=true;
@@ -13,10 +13,10 @@ const commandMap={ArrowUp:"up",KeyW:"up",ArrowRight:"right",KeyD:"right",ArrowDo
 const text=(id,value)=>{$(id).textContent=value;};
 const node=(tag,content,cls)=>{const e=document.createElement(tag);if(content!==undefined)e.textContent=content;if(cls)e.className=cls;return e;};
 const setStatus=message=>text("status",message);
-function withSaveLock(action){
+function withSaveLock(action,publish=true){
  const locks=globalThis.navigator?.locks;
  if(!locks)return action();
- return locks.request(SAVE_KEY,action).catch(()=>text("save-status","저장 불가 · 현재 탭에서만 유지"));
+ return locks.request(SAVE_KEY,()=>publish?withProgressLock(action):action()).catch(()=>text("save-status","저장 불가 · 현재 탭에서만 유지"));
 }
 let expected=null, conflict=null;
 $("load-latest").onclick=()=>location.reload();
@@ -43,7 +43,7 @@ function autosave({publish=false,replaceCurrent=false}={}){
   records=result.records;
   if(publish&&completedCount(records)>0&&!reportProgress(storage,completedCount(records),levels.length))text("save-status","게임 저장됨 · 갤러리 요약 갱신 실패");
   if(recordsChanged && state.levelId===turn.levelId && state.tick===turn.tick)update();
- });
+ },publish);
 }
 function resumePrompt(){
  const saved=vault.read();
